@@ -1,6 +1,6 @@
 ---
 description: Update the per-project Obsidian wiki from your stored Claude Code session summaries
-argument-hint: [YYYY-MM-DD] [--push]
+argument-hint: '[YYYY-MM-DD] [--push]'
 allowed-tools: Bash, Read
 ---
 The user wants their project wiki rebuilt/updated (independent of generating a daily guide).

@@ -1,6 +1,6 @@
 ---
 description: Study guide PLUS a web-researched "what's new / go deeper" section for the day's topics
-argument-hint: [YYYY-MM-DD] [--backfill]
+argument-hint: '[YYYY-MM-DD] [--backfill]'
 allowed-tools: Bash, Read
 ---
 The user wants their study guide generated WITH the research add-on (current docs, recent news, and go-deeper links for the technologies that came up).

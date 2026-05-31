@@ -1,6 +1,6 @@
 ---
 description: Generate a study guide from your recent Claude Code sessions (defaults to today)
-argument-hint: [YYYY-MM-DD] [--backfill] [--research] [--push] [--wiki] [--focus TEXT] [--objectives TEXT] [--project NAME] [--tech "x,y,z"] [--since DATE] [--until DATE]
+argument-hint: '[YYYY-MM-DD] [--backfill] [--research] [--push] [--wiki] [--focus TEXT] [--objectives TEXT] [--project NAME] [--tech "x,y,z"] [--since DATE] [--until DATE]'
 allowed-tools: Bash, Read
 ---
 The user wants their Claude Code study guide generated.
