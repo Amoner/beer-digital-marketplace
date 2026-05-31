@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "daily-study-guide",
+  "displayName": "Daily Study Guide",
+  "version": "0.6.0",
+  "description": "Logs your Claude Code sessions (crash-safe), generates an end-of-day study guide, can enrich it with web research, can publish guide + compacted transcripts to a private git repo, and maintains a per-project Obsidian wiki that updates as you work.",
+  "author": {
+    "name": "Beer Digital LLC"
+  },
+  "keywords": [
+    "productivity",
+    "learning",
+    "journal",
+    "logging",
+    "study-guide",
+    "worklog",
+    "research",
+    "wiki",
+    "obsidian"
+  ],
+  "license": "MIT"
+}

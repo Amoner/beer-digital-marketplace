@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "beer-digital",
+  "owner": {
+    "name": "Beer Digital LLC"
+  },
+  "description": "Beer Digital plugins for Claude Code.",
+  "plugins": [
+    {
+      "name": "daily-study-guide",
+      "source": "./plugins/daily-study-guide",
+      "description": "Logs your Claude Code sessions and generates an end-of-day study guide.",
+      "category": "productivity"
+    }
+  ]
+}
