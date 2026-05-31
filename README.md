@@ -5,9 +5,9 @@ A small plugin marketplace for Claude Code, by Beer Digital LLC.
 ## Add this marketplace
 
 ```bash
-claude plugin marketplace add ./beer-digital-marketplace
-# or, once it's on GitHub:
-# claude plugin marketplace add <owner>/<repo>
+claude plugin marketplace add Amoner/beer-digital-marketplace
+# or, from a local clone:
+# claude plugin marketplace add ./beer-digital-marketplace
 ```
 
 ## Plugins
