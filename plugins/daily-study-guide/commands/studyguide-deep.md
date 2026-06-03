@@ -5,6 +5,8 @@ allowed-tools: Bash, Read
 ---
 The user wants their study guide generated WITH the research add-on (current docs, recent news, and go-deeper links for the technologies that came up).
 
+This calls the Claude API and runs a **live web pass** (WebSearch/WebFetch), so it may incur cost and take 1-2 minutes — warn the user. `--dry-run` works here too: it prints the plan (including that the research pass would run) and exits without calling the API or writing anything.
+
 Run this with the Bash tool (it can take a couple of minutes - it summarizes each session, then does live web research):
 
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/generate-guide.sh" --research $ARGUMENTS

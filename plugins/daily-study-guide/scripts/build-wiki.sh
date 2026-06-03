@@ -23,6 +23,14 @@
 
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Shared best-effort secret scanner (defines scan_for_secrets), so the wiki
+# --push path applies the SAME checks as generate-guide.sh before committing.
+# Degrade gracefully if it is missing — the push path then fails safe (skips
+# unless --allow-secrets / STUDYGUIDE_PUSH_ALLOW_SECRETS=1 is set).
+[ -f "${SCRIPT_DIR}/lib-secrets.sh" ] && . "${SCRIPT_DIR}/lib-secrets.sh"
+
 SUMMARY_DIR="${STUDYGUIDE_SUMMARY_DIR:-${HOME}/.claude/study-guide/summaries}"
 OUTPUT_DIR="${STUDYGUIDE_DIR:-${HOME}/study-guides}"
 GIT_DIR="${STUDYGUIDE_GIT_DIR:-}"
@@ -40,9 +48,11 @@ fi
 
 DATE=""
 PUSH=0
+ALLOW_SECRETS="${STUDYGUIDE_PUSH_ALLOW_SECRETS:-0}"
 for arg in "$@"; do
   case "${arg}" in
     --push|push) PUSH=1 ;;
+    --allow-secrets|allow-secrets) ALLOW_SECRETS=1 ;;
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) DATE="${arg}" ;;
     *) : ;;
   esac
@@ -275,6 +285,38 @@ echo "Wiki updated at: ${WIKI_DIR}"
 if [ "${PUSH}" = "1" ]; then
   if [ -n "${GIT_DIR}" ] && [ -d "${GIT_DIR}/.git" ]; then
     git -C "${GIT_DIR}" add -A 2>/dev/null
+
+    # ---- secret scan (mirror generate-guide.sh) ---------------------------
+    # Scan the wiki Markdown pages that would be committed (project pages +
+    # Home.md) before the commit. Never prints secret VALUES, only categories.
+    if type scan_for_secrets >/dev/null 2>&1; then
+      scan_files=""
+      for sf in "${WIKI_DIR}"/*.md; do
+        [ -e "${sf}" ] && scan_files="${scan_files} ${sf}"
+      done
+      scan_out=""
+      if [ -n "${scan_files}" ]; then
+        scan_out="$(scan_for_secrets ${scan_files})"
+      fi
+      if [ -n "${scan_out}" ] && [ "${ALLOW_SECRETS}" != "1" ]; then
+        echo "  (wiki push: secret scan flagged the following in the wiki pages:)" >&2
+        printf '%s\n' "${scan_out}" | sed 's/^/    /' >&2
+        echo "  Refusing to push to protect credentials. Review the flagged page(s);" >&2
+        echo "  if these are false positives, re-run with --allow-secrets (or set" >&2
+        echo "  STUDYGUIDE_PUSH_ALLOW_SECRETS=1) to push anyway." >&2
+        git -C "${GIT_DIR}" reset -q 2>/dev/null
+        return 0 2>/dev/null || exit 0
+      elif [ -n "${scan_out}" ] && [ "${ALLOW_SECRETS}" = "1" ]; then
+        echo "  (wiki push: secret scan flagged content, but --allow-secrets is set; pushing anyway)" >&2
+      fi
+    elif [ "${ALLOW_SECRETS}" != "1" ]; then
+      echo "  (wiki push: secret scanner unavailable (lib-secrets.sh missing); skipping push to fail safe." >&2
+      echo "  Re-run with --allow-secrets / STUDYGUIDE_PUSH_ALLOW_SECRETS=1 to push without scanning.)" >&2
+      git -C "${GIT_DIR}" reset -q 2>/dev/null
+      return 0 2>/dev/null || exit 0
+    fi
+    # -----------------------------------------------------------------------
+
     if git -C "${GIT_DIR}" diff --cached --quiet 2>/dev/null; then
       echo "  (wiki push: nothing new to commit)"
     elif git -C "${GIT_DIR}" commit -q -m "wiki update ${DATE}" 2>/dev/null; then

@@ -20,6 +20,8 @@ claude plugin marketplace add Amoner/beer-digital-marketplace
 claude plugin install daily-study-guide@beer-digital
 ```
 
+Update later with `claude plugin update daily-study-guide` (run `claude plugin marketplace update beer-digital` first to refresh the marketplace).
+
 ## Adding more plugins later
 
 Drop a new plugin under `plugins/<name>/` (each with its own `.claude-plugin/plugin.json`) and add an entry to `.claude-plugin/marketplace.json`. Run `claude plugin validate ./plugins/<name>` to check it before publishing.

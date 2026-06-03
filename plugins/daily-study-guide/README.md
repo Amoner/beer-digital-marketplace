@@ -59,6 +59,17 @@ claude plugin list
 
 > Capture starts from the **next** session onward.
 
+### First run / onboarding
+
+Logging starts *after* install — the hooks only see sessions that run from then on. So your very first same-day `/studyguide` may find an empty index; when it does, it **auto-scans** `~/.claude/projects` for that day's transcripts so you still get a guide. To build a guide for earlier days (including before you installed the plugin), add `--backfill`, which pulls those transcripts in too. After a session or two of normal use the index fills in and the auto-scan stops being needed.
+
+### Updating
+
+```bash
+claude plugin update daily-study-guide              # update the plugin
+claude plugin marketplace update beer-digital       # refresh the marketplace first if needed
+```
+
 ---
 
 ## Usage
@@ -79,6 +90,9 @@ Inside Claude Code, when you're done for the day:
 /studyguide --project marketplace # only sessions whose cwd basename contains "marketplace"
 /studyguide --tech "bash,jq"      # emphasize these technologies (still covers the rest)
 /studyguide --since 2026-05-26 --until 2026-05-30  # one guide spanning a range of days
+/studyguide --dry-run             # preview the plan (sessions, models, budget, output) — no API call, no writes
+/studyguide --push --allow-secrets # push even if the secret scan flags something
+/studyguide-doctor                # read-only check of your install & config
 ```
 
 `--backfill` and `--research` can be combined and appear in any order; both pass through the slash command.
@@ -94,6 +108,8 @@ These are all optional — with none set the guide behaves exactly as before. Ea
 | `--project NAME` | Only include sessions whose project (cwd basename) contains `NAME`, case-insensitive. |
 | `--tech "x,y,z"` | Comma-separated technologies to emphasize; the guide still covers everything else. |
 | `--since YYYY-MM-DD` / `--until YYYY-MM-DD` | Fold a span of days into one guide. A range writes `study-guide-<since>_to_<until>.md`. |
+| `--dry-run` | Print the plan (sessions, models, token budget, which passes would run, output path, push target) and exit — no Claude API call, no file writes, no push. Use it to preview cost/scope. |
+| `--allow-secrets` | Override the push-time secret scan (see below) and push anyway. |
 
 ### Why & what-didn't-work (always on)
 
@@ -104,6 +120,22 @@ The guide and the per-session summaries now capture **rationale and negative lea
 - The per-project wiki page adds a **`## What didn't work / dead ends`** section and records why an approach was chosen over the alternatives.
 
 These are omitted automatically when there's genuinely nothing to say.
+
+### Guides index
+
+After each run the generator (re)writes `INDEX.md` in your guides directory — a newest-first list of every guide with its TL;DR — so your accumulated guides are browsable at a glance. It's rebuilt from the `study-guide-*.md` files on disk every run (no extra API call).
+
+### Preview a run with `--dry-run`
+
+`--dry-run` (or `STUDYGUIDE_DRY_RUN=1`) prints what *would* happen — the sessions it found, the summary/synthesis models, the token budget, which passes would run (research / push / wiki), the output path, and the push target — then exits without calling the Claude API, writing any files, or pushing. Use it to preview cost and scope before a real run. Each real run also prints a one-line notice that it calls the Claude API; `--research` / `/studyguide-deep` additionally warn that a live web pass may incur cost and take 1-2 minutes.
+
+### Push is privacy-scanned
+
+Before `--push` commits anything (in both `/studyguide` and `/studyguide-wiki`), it scans the files it's about to commit for likely credentials — API keys, tokens, private keys, assigned passwords — using a shared scanner. If anything is flagged it **refuses to push** and tells you which file + category tripped it (secret *values* are never printed); review the files, then re-run with `--allow-secrets` (or `STUDYGUIDE_PUSH_ALLOW_SECRETS=1`) to push anyway. If the scanner is unavailable it fails safe and skips the push unless you opt in the same way.
+
+### Check your setup: `/studyguide-doctor`
+
+`/studyguide-doctor` runs a read-only check of your install and config — dependencies (`claude` + `jq`), paths, guide/summary counts, the models and token budget in effect, push/wiki configuration, and which `STUDYGUIDE_*` env vars are active. It calls no API and writes nothing; use it to verify a fresh install or debug configuration.
 
 Or straight from a shell:
 
@@ -151,6 +183,8 @@ All optional, set as environment variables:
 | `STUDYGUIDE_BACKFILL`      | `0`                                      | Set to `1` to always scan `~/.claude/projects` for the date    |
 | `STUDYGUIDE_PUSH`          | `0`                                      | Set to `1` to always push after generating                     |
 | `STUDYGUIDE_WIKI`          | `0`                                      | Set to `1` to always update the wiki after generating          |
+| `STUDYGUIDE_DRY_RUN`       | `0`                                      | Set to `1` to plan only: print the plan and exit without calling the API, writing files, or pushing (same as `--dry-run`) |
+| `STUDYGUIDE_PUSH_ALLOW_SECRETS` | `0`                                 | Set to `1` to push past a secret-scan hit (same as `--allow-secrets`) |
 | `STUDYGUIDE_BARE`          | `0`                                      | Set to `1` to add `--bare` to summary/synthesis calls (faster/cheaper on recent CLIs; off for max compatibility) |
 | `STUDYGUIDE_FOCUS`         | _(unset)_                                | Free-text learning angle/objective to steer the guide (same as `--focus`; flag overrides) |
 | `STUDYGUIDE_OBJECTIVES`    | _(unset)_                                | Explicit learning objectives to address (same as `--objectives`)               |
@@ -215,7 +249,7 @@ Or just say in any Desktop session: *"set up a daily routine at 6:30pm that runs
 
 The wiki turns your accumulated sessions into a browsable, interlinked knowledge base — one living page per project, updated as you work.
 
-- **It's just a folder of Markdown.** Point Obsidian at the wiki directory (`STUDYGUIDE_WIKI_DIR`, by default `wiki/` inside your repo) via *Open folder as vault*. Pages use YAML frontmatter (`tags`, `aliases`), `[[wikilinks]]`, and `#tags`, so the graph view and backlinks work out of the box. No plugins or API needed.
+- **It's just a folder of Markdown — Obsidian is optional.** The pages use Obsidian conventions (YAML frontmatter, `[[wiki links]]`, `#tags`, and a `Home.md` Map of Content), but they're plain Markdown and read fine in any editor. If you *do* use Obsidian, point it at the wiki directory (`STUDYGUIDE_WIKI_DIR`, by default `wiki/` inside your repo) via *Open folder as vault* and the graph view and backlinks work out of the box. No plugins or API needed.
 - **Living, not append-only.** Each build merges new developments into the right sections of each project page and adds dated entries to that page's Timeline. It only rewrites pages for projects that had new activity.
 - **Seeding history.** The wiki reads the per-session summaries the generator stores. To populate it from days before you started using it, run the generator with `--backfill` for those dates first (that regenerates and stores their summaries), then run `/daily-study-guide:studyguide-wiki`.
 - **Scope.** The same `STUDYGUIDE_INCLUDE_DIRS` / `STUDYGUIDE_EXCLUDE_DIRS` filters apply to the summaries that get stored, so excluded projects never reach the wiki either.
