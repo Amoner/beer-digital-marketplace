@@ -30,6 +30,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Degrade gracefully if it is missing — the push path then fails safe (skips
 # unless --allow-secrets / STUDYGUIDE_PUSH_ALLOW_SECRETS=1 is set).
 [ -f "${SCRIPT_DIR}/lib-secrets.sh" ] && . "${SCRIPT_DIR}/lib-secrets.sh"
+# git staging with stale-index.lock self-healing (see lib-git.sh for why)
+[ -f "${SCRIPT_DIR}/lib-git.sh" ] && . "${SCRIPT_DIR}/lib-git.sh"
 
 SUMMARY_DIR="${STUDYGUIDE_SUMMARY_DIR:-${HOME}/.claude/study-guide/summaries}"
 OUTPUT_DIR="${STUDYGUIDE_DIR:-${HOME}/study-guides}"
@@ -284,7 +286,18 @@ echo "Wiki updated at: ${WIKI_DIR}"
 # ---- optional push --------------------------------------------------------
 if [ "${PUSH}" = "1" ]; then
   if [ -n "${GIT_DIR}" ] && [ -d "${GIT_DIR}/.git" ]; then
-    git -C "${GIT_DIR}" add -A 2>/dev/null
+    # Surface staging failures — a silenced `git add` here once turned a stale
+    # index.lock into a bogus "nothing new to commit" (2026-06-05).
+    add_rc=0
+    if type git_stage_all >/dev/null 2>&1; then
+      git_stage_all "${GIT_DIR}" || add_rc=$?
+    else
+      git -C "${GIT_DIR}" add -A || add_rc=$?
+    fi
+    if [ "${add_rc}" -ne 0 ]; then
+      echo "  (wiki push: 'git add' failed in ${GIT_DIR} — see error above; skipping push, pages remain in the working tree)" >&2
+      return 0 2>/dev/null || exit 0
+    fi
 
     # ---- secret scan (mirror generate-guide.sh) ---------------------------
     # Scan the wiki Markdown pages that would be committed (project pages +

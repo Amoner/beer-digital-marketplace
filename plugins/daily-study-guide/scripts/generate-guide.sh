@@ -55,6 +55,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # gracefully if it is missing — the --push path treats "no scan available" as a
 # distinct, fail-safe case below.
 [ -f "${SCRIPT_DIR}/lib-secrets.sh" ] && . "${SCRIPT_DIR}/lib-secrets.sh"
+# git staging with stale-index.lock self-healing (see lib-git.sh for why)
+[ -f "${SCRIPT_DIR}/lib-git.sh" ] && . "${SCRIPT_DIR}/lib-git.sh"
 
 INDEX_FILE="${STUDYGUIDE_INDEX:-${HOME}/.claude/study-guide/sessions.jsonl}"
 OUTPUT_DIR="${STUDYGUIDE_DIR:-${HOME}/study-guides}"
@@ -212,7 +214,18 @@ push_to_repo () {
   mkdir -p "${repo}/guides" "${repo}/transcripts/${DATE}"
   cp "${OUT_FILE}" "${repo}/guides/study-guide-${GUIDE_FILE_TAG}.md" 2>/dev/null || true
   cp "${WORK}"/c_*.jsonl "${repo}/transcripts/${DATE}/" 2>/dev/null || true
-  git -C "${repo}" add -A 2>/dev/null
+  # Surface staging failures — a silenced `git add` here once turned a stale
+  # index.lock into a bogus "nothing new to commit" (2026-06-05).
+  local add_rc=0
+  if type git_stage_all >/dev/null 2>&1; then
+    git_stage_all "${repo}" || add_rc=$?
+  else
+    git -C "${repo}" add -A || add_rc=$?
+  fi
+  if [ "${add_rc}" -ne 0 ]; then
+    echo "  (--push: 'git add' failed in ${repo} — see error above; skipping push so the failure is visible, files remain in the working tree)" >&2
+    return
+  fi
 
   # Secret scan: gate the commit on the SAME files we just staged for this run.
   local scan_files=() sf
@@ -495,6 +508,9 @@ PROMPT
       cat "${partfile}"
     } > "${pf}"
 
+    # progress per part: big transcripts chunk into several model calls and the
+    # log was otherwise silent for the duration (≈10 min/MB observed)
+    [ "${nchunks}" -gt 1 ] && echo "    part $((i+1)) of ${nchunks} ..." >&2
     part="$(run_claude "${SUMMARY_MODEL}" < "${pf}" 2> "${wd}/e_${tag}_${i}.txt")"
     # Retry smaller if the model rejected the prompt as too long.
     if [ -z "${part}" ] && grep -qi "too long\|prompt is too long\|exceed" "${wd}/e_${tag}_${i}.txt" 2>/dev/null; then
