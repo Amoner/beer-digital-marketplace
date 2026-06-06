@@ -288,8 +288,28 @@ if [ -f "${INDEX_FILE}" ]; then
     done < <(jq -c --arg d "${DATE}" 'select(.date == $d and .transcript_path != null)' "${INDEX_FILE}" 2>/dev/null)
   fi
 fi
+# Drop indexed sessions whose transcript no longer exists on disk. Resumed or
+# compacted sessions leave a dead transcript_path behind; keeping them caused
+# the run to fall through to "Nothing to summarize" instead of backfilling.
+# SEEN_PATHS doubles as a dedup set so a later --backfill scan won't re-add a
+# file the index already contributed.
+PRUNED=()
+SEEN_PATHS=$'\n'
+for entry in "${ENTRIES[@]+"${ENTRIES[@]}"}"; do
+  etp="$(printf '%s' "${entry}" | jq -r '.transcript_path // ""')"
+  [ -n "${etp}" ] && [ -f "${etp}" ] || continue
+  # one summary per transcript: a resumed session can be indexed twice (e.g.
+  # under both "clear" and "other"); skip a path we've already kept.
+  case "${SEEN_PATHS}" in *$'\n'"${etp}"$'\n'*) continue ;; esac
+  PRUNED+=("${entry}")
+  SEEN_PATHS="${SEEN_PATHS}${etp}"$'\n'
+done
+ENTRIES=("${PRUNED[@]+"${PRUNED[@]}"}")
+# Auto-enable backfill when no indexed session has a live transcript. This now
+# covers both "nothing recorded" and "everything recorded points at a dead
+# path" (previously only the former triggered the disk scan).
 if [ "${#ENTRIES[@]}" -eq 0 ] && [ "${BACKFILL}" != "1" ]; then
-  echo "No indexed sessions for ${GUIDE_DATE_PHRASE}; scanning ${PROJ_DIR} ..." >&2
+  echo "No indexed sessions with on-disk transcripts for ${GUIDE_DATE_PHRASE}; scanning ${PROJ_DIR} ..." >&2
   BACKFILL=1
 fi
 if [ "${BACKFILL}" = "1" ]; then
@@ -302,10 +322,14 @@ if [ "${BACKFILL}" = "1" ]; then
     [ -z "${bf_files}" ] && echo "  (backfill found no transcripts dated ${GUIDE_DATE_PHRASE} under ${PROJ_DIR})" >&2
     while IFS= read -r f; do
       [ -z "${f}" ] && continue
+      # dedup: skip transcripts the index already contributed (avoids double-
+      # counting when --backfill runs alongside live indexed sessions)
+      case "${SEEN_PATHS}" in *$'\n'"${f}"$'\n'*) continue ;; esac
       bf_cwd="$(head -n 60 "${f}" 2>/dev/null | jq -r 'select(.cwd!=null) | .cwd' 2>/dev/null | head -n1)"
       [ -z "${bf_cwd}" ] && bf_cwd="$(dirname "${f}")"
       entry="$(jq -nc --arg d "${DATE}" --arg p "${f}" --arg c "${bf_cwd}" '{date:$d,transcript_path:$p,cwd:$c,reason:"backfill"}')"
       ENTRIES+=("${entry}")
+      SEEN_PATHS="${SEEN_PATHS}${f}"$'\n'
     done <<< "${bf_files}"
   else
     echo "  (backfill skipped: ${PROJ_DIR} not found)" >&2
